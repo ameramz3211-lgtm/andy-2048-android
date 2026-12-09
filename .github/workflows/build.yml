@@ -1,9 +1,12 @@
-name: Build signed AAB
+name: Build AAB
 
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -29,15 +32,18 @@ jobs:
         with:
           gradle-version: '8.14.3'
 
-      - name: Restore upload keystore from secret
+      # Optional: if the 4 signing secrets are set, the build is signed here.
+      # If not, the AAB is built unsigned and must be signed with the upload key before uploading to Play.
+      - name: Restore upload keystore (only if secret exists)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::Secret KEYSTORE_BASE64 is missing. Add it in Settings > Secrets and variables > Actions."
-            exit 1
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "Signing secrets found: build will be signed."
+          else
+            echo "No signing secrets: building unsigned AAB."
           fi
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
 
       - name: Build release AAB and APK
         env:
@@ -48,17 +54,30 @@ jobs:
           VERSION_CODE: ${{ github.run_number }}
         run: gradle :app:bundleRelease :app:assembleRelease --no-daemon --stacktrace
 
-      - name: Upload AAB (for Google Play)
+      - name: Upload AAB
         uses: actions/upload-artifact@v4
         with:
           name: candy2048-aab-v${{ github.run_number }}
           path: app/build/outputs/bundle/release/*.aab
 
-      - name: Upload APK (to test on your phone)
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: candy2048-apk-v${{ github.run_number }}
           path: app/build/outputs/apk/release/*.apk
+
+      - name: Save build output to the 'builds' branch
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          cp app/build/outputs/bundle/release/*.aab "$RUNNER_TEMP/out/"
+          cp app/build/outputs/apk/release/*.apk "$RUNNER_TEMP/out/" || true
+          echo "Build ${{ github.run_number }} from ${{ github.sha }}" > "$RUNNER_TEMP/out/BUILD.txt"
+          cd "$RUNNER_TEMP/out"
+          git init -q
+          git checkout -q -b builds
+          git add .
+          git -c user.name="github-actions" -c user.email="actions@github.com" commit -q -m "Build ${{ github.run_number }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" builds
 
       - name: Remove keystore
         if: always()
