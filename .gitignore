@@ -1,0 +1,19 @@
+# Never commit signing keys or passwords
+*.jks
+*.keystore
+*.base64.txt
+SIGNING-SECRETS*.txt
+keystore.properties
+
+# Build output
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+*.aab
+
+# IDE
+.idea/
+*.iml
+.DS_Store

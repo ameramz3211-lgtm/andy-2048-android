@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Candy 2048</title>
+<meta name="claude:search" content="A candy-coloured 2048 sliding puzzle game. Swipe or use the arrow keys to slide glossy number tiles; matching tiles merge and double, aiming for 2048. Has score and best score, undo, new game, smooth slide and pop animations, and saves the game in progress. Like the classic 2048 merge puzzle with a sweet-shop look.">
+<style>
+@font-face{font-family:Fredoka;font-weight:500;font-display:block;src:url(fonts/fredoka-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Fredoka;font-weight:700;font-display:block;src:url(fonts/fredoka-latin-700-normal.woff2) format("woff2")}
+/* VOICE: sweet, juicy, playful; a sweet-shop counter
+   IDEA: a box of glossy boiled sweets, each bigger number a richer candy
+   PICTURE: the board itself, large, glossy tiles with highlights and soft shadows
+   COLOUR/TYPE: raspberry page, cream-pink board, candy gradients per tile; Fredoka 700
+   LAYOUT: title + scores row, board, buttons; one column, centred */
+:root{--bg:#c2185b;--bg2:#e91e63;--ink:#ffffff;--board:#ffd7e6;--slot:#ffbfd6;--dark:#4a0d2a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overscroll-behavior:none;user-select:none;-webkit-user-select:none;background:radial-gradient(120% 80% at 50% 0%,var(--bg2),var(--bg) 60%,#8e0e43);color:var(--ink);font:17px/1.4 Fredoka,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.app{max-width:520px;margin:auto;padding:clamp(14px,4vw,32px) 14px 32px}
+button{font:inherit;font-weight:700;font-size:17px;min-height:46px;padding:0 20px;border:0;border-radius:14px;cursor:pointer;background:#fff;color:var(--bg);box-shadow:0 4px 0 #8e0e43}
+button:active{transform:translateY(2px);box-shadow:0 2px 0 #8e0e43}
+button:focus-visible{outline:3px solid #ffe066;outline-offset:3px}
+button:disabled{opacity:.5;cursor:default}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+<style>
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+h1{margin:0;font-size:clamp(36px,9vw,52px);line-height:1;font-weight:700;text-shadow:0 4px 0 #8e0e43}
+h1 span{display:block;font-size:.42em;font-weight:500;text-shadow:none;opacity:.9;margin-top:4px}
+.scores{display:flex;gap:8px}
+.sc{position:relative;background:rgba(74,13,42,.35);border-radius:14px;padding:6px 14px;text-align:center;min-width:76px}
+.sc small{display:block;font-size:13px;opacity:.85}
+.sc b{font-size:22px}
+.plus{position:absolute;left:50%;top:0;transform:translateX(-50%);font-weight:700;color:#ffe066;animation:up .8s ease-out forwards;pointer-events:none}
+@keyframes up{to{transform:translate(-50%,-34px);opacity:0}}
+.bar{display:flex;gap:10px;justify-content:space-between;align-items:center;margin-bottom:14px}
+.bar p{margin:0;font-size:15px;opacity:.9}
+.btns{display:flex;gap:8px}
+</style>
+<div class="top">
+ <h1>Candy 2048<span>Merge the sweets</span></h1>
+ <div class="scores"><div class="sc" id="scBox"><small>Score</small><b class="num" id="score">0</b></div><div class="sc"><small>Best</small><b class="num" id="best">0</b></div></div>
+</div>
+<div class="bar"><p>Swipe to move</p><div class="btns"><button id="undo" aria-label="Undo last move">Undo</button><button id="new">New</button></div></div>
+
+<style>
+.board{position:relative;width:100%;max-width:calc(100svh - 230px);margin-inline:auto;aspect-ratio:1/1;background:var(--board);border-radius:22px;box-shadow:0 10px 0 #8e0e43,0 18px 40px rgba(0,0,0,.25);container-type:inline-size;touch-action:none;user-select:none;-webkit-user-select:none}
+.slot,.t{position:absolute;width:21.25%;height:21.25%;border-radius:16%}
+.slot{background:var(--slot);box-shadow:inset 0 3px 6px rgba(142,14,67,.15)}
+.t{display:grid;place-items:center;font-weight:700;color:#fff;font-size:10cqw;transition:left .11s ease-in-out,top .11s ease-in-out;z-index:2;text-shadow:0 2px 0 rgba(0,0,0,.18)}
+.t::before{content:"";position:absolute;left:10%;right:10%;top:7%;height:34%;border-radius:40% 40% 50% 50%/60% 60% 40% 40%;background:linear-gradient(rgba(255,255,255,.7),rgba(255,255,255,0));pointer-events:none}
+.t::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 -6px 0 rgba(0,0,0,.14);pointer-events:none}
+.t span{position:relative;z-index:1}
+.t.d3{font-size:8.4cqw}.t.d4{font-size:6.6cqw}.t.d5{font-size:5.4cqw}
+.t.new{animation:appear .18s ease-out}
+.t.pop{animation:pop .18s ease-out;z-index:3}
+@keyframes appear{from{transform:scale(.2);opacity:0}}
+@keyframes pop{50%{transform:scale(1.18)}}
+.v2{background:linear-gradient(160deg,#ff9ec4,#ff6fa5)}
+.v4{background:linear-gradient(160deg,#ffb36b,#ff8a3d)}
+.v8{background:linear-gradient(160deg,#ffe066,#f5b700);color:#6b3a00;text-shadow:none}
+.v16{background:linear-gradient(160deg,#8ee07a,#3fbf4f)}
+.v32{background:linear-gradient(160deg,#6fd6ff,#1aa3e8)}
+.v64{background:linear-gradient(160deg,#a58bff,#6c4cf5)}
+.v128{background:linear-gradient(160deg,#ff7a7a,#e5243b)}
+.v256{background:linear-gradient(160deg,#ff8ae2,#d61fb4)}
+.v512{background:linear-gradient(160deg,#4fe3c1,#0fae8a)}
+.v1024{background:linear-gradient(160deg,#ffcf5c,#ff7b00)}
+.v2048{background:linear-gradient(160deg,#fff27a,#ffb800);color:#7a2a00;text-shadow:none;box-shadow:0 0 0 4px #fff,0 0 28px #fff27a}
+.vbig{background:linear-gradient(160deg,#5a2a6e,#2a0f3a)}
+.ov{position:absolute;inset:0;z-index:5;border-radius:22px;background:rgba(74,13,42,.72);display:grid;place-items:center;text-align:center;padding:20px;animation:appear .25s ease-out}
+.ov h2{margin:0 0 6px;font-size:clamp(32px,9cqw,48px)}
+.ov p{margin:0 0 16px}
+.ov .btns{justify-content:center;flex-wrap:wrap}
+</style>
+<div class="board" id="board" role="application" aria-label="Game board. Use arrow keys or swipe to move tiles."></div>
+
+<style>
+.tips{margin-top:26px;font-size:15px;opacity:.92;line-height:1.5}
+.tips b{color:#ffe066}
+</style>
+<p class="tips"><b>How to play:</b> every move slides all the sweets. Two sweets with the same number join into one with double the number. Make the golden <b>2048</b> sweet to win, and keep going for a higher score. If you make a bad move, use Undo.</p>
+</div>
+
+<script>
+{
+const N=4,GAP=3,SZ=(100-GAP*(N+1))/N,pos=i=>GAP+i*(SZ+GAP)+'%';
+const board=document.getElementById('board'),$=id=>document.getElementById(id);
+for(let r=0;r<N;r++)for(let c=0;c<N;c++){const s=document.createElement('div');s.className='slot';s.style.left=pos(c);s.style.top=pos(r);board.appendChild(s)}
+let tiles=[],score=0,best=0,nid=1,won=false,busy=false,hist=null,over=false;
+const els=new Map();
+const K='candy2048.v1';
+function save(){try{localStorage.setItem(K,JSON.stringify({tiles:tiles.map(t=>({v:t.v,r:t.r,c:t.c})),score,best,won}))}catch(e){}}
+function load(){try{const j=JSON.parse(localStorage.getItem(K));if(j){best=j.best||0;if(Array.isArray(j.tiles)&&j.tiles.length){tiles=j.tiles.map(t=>({id:nid++,v:t.v,r:t.r,c:t.c}));score=j.score||0;won=!!j.won;return true}}}catch(e){}return false}
+const cls=v=>v<=2048?'v'+v:'vbig';
+function el(t,anim){let e=els.get(t.id);if(!e){e=document.createElement('div');e.innerHTML='<span></span>';board.appendChild(e);els.set(t.id,e)}
+ const d=String(t.v).length;e.className='t '+cls(t.v)+(d>=3?' d'+Math.min(d,5):'')+(anim?' '+anim:'');e.firstChild.textContent=t.v;e.style.left=pos(t.c);e.style.top=pos(t.r);return e}
+function drawAll(){for(const [id,e] of els)if(!tiles.find(t=>t.id===id)){e.remove();els.delete(id)}for(const t of tiles)el(t)}
+function empty(){const f=[];for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(!tiles.some(t=>t.r===r&&t.c===c))f.push([r,c]);return f}
+function add(){const f=empty();if(!f.length)return;const [r,c]=f[(Math.random()*f.length)|0];const t={id:nid++,v:Math.random()<.9?2:4,r,c};tiles.push(t);el(t,'new')}
+function scoreUI(gain){$('score').textContent=score;if(score>best)best=score;$('best').textContent=best;
+ if(gain){const p=document.createElement('div');p.className='plus';p.textContent='+'+gain;$('scBox').appendChild(p);setTimeout(()=>p.remove(),800)}
+ $('undo').disabled=!hist}
+function canMove(){if(empty().length)return true;const at=(r,c)=>tiles.find(t=>t.r===r&&t.c===c);for(const t of tiles){const a=at(t.r,t.c+1),b=at(t.r+1,t.c);if((a&&a.v===t.v)||(b&&b.v===t.v))return true}return false}
+
+function move(dir){if(busy||over)return;
+ const snap={tiles:tiles.map(t=>({...t})),score,won};
+ const vert=dir==='up'||dir==='down',rev=dir==='right'||dir==='down';let moved=false,gain=0;const dead=[],merged=[];
+ for(let i=0;i<N;i++){
+  const line=tiles.filter(t=>(vert?t.c:t.r)===i).sort((a,b)=>rev?(vert?b.r-a.r:b.c-a.c):(vert?a.r-b.r:a.c-b.c));
+  let p=0,last=null;
+  for(const t of line){const target=rev?N-1-p:p;
+   if(last&&last.v===t.v&&!last.m){const tp=vert?last.r:last.c;if(vert)t.r=tp;else t.c=tp;last.m=true;last.nv=last.v*2;t.dead=true;dead.push(t);merged.push(last);moved=true;gain+=last.nv}
+   else{const old=vert?t.r:t.c;if(vert)t.r=target;else t.c=target;if(old!==target)moved=true;last=t;p++}}}
+ if(!moved){tiles.forEach(t=>{delete t.m});return}
+ hist=snap;busy=true;
+ for(const t of tiles)el(t);
+ setTimeout(()=>{
+  for(const t of dead){const e=els.get(t.id);if(e){e.remove();els.delete(t.id)}}
+  tiles=tiles.filter(t=>!t.dead);
+  for(const t of merged){t.v=t.nv;delete t.nv;delete t.m;const e=el(t,'');void e.offsetWidth;e.classList.add('pop')}
+  score+=gain;add();scoreUI(gain);busy=false;
+  if(!won&&tiles.some(t=>t.v>=2048)){won=true;showOv('You made 2048!','Sweet victory. Keep going for a bigger score?',[['Keep going',hideOv],['New game',newGame]])}
+  else if(!canMove()){over=true;showOv('No more moves','Your score: '+score+(score>=best?' — a new best!':'. Best: '+best),[['Undo',()=>{undo()}],['Try again',newGame]])}
+  save()},115)}
+
+function showOv(h,p,acts){hideOv();const o=document.createElement('div');o.className='ov';o.id='ov';o.innerHTML='<div><h2></h2><p></p><div class="btns"></div></div>';o.querySelector('h2').textContent=h;o.querySelector('p').textContent=p;
+ for(const [l,f] of acts){const b=document.createElement('button');b.textContent=l;b.addEventListener('click',f);o.querySelector('.btns').appendChild(b)}board.appendChild(o);o.querySelector('button').focus()}
+function hideOv(){const o=$('ov');if(o)o.remove()}
+function undo(){if(!hist||busy)return;tiles=hist.tiles.map(t=>{const x={...t};delete x.dead;delete x.m;delete x.nv;return x});score=hist.score;won=hist.won;hist=null;over=false;hideOv();drawAll();scoreUI();save()}
+function newGame(){hideOv();tiles=[];score=0;won=false;over=false;hist=null;drawAll();add();add();scoreUI();save()}
+
+$('new').addEventListener('click',newGame);$('undo').addEventListener('click',undo);
+const KEYS={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',w:'up',s:'down',a:'left',d:'right',W:'up',S:'down',A:'left',D:'right'};
+addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;const d=KEYS[e.key];if(d){e.preventDefault();move(d)}else if((e.key==='z'||e.key==='u')){undo()}});
+let sx=null,sy=null;
+board.addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY});
+board.addEventListener('pointerup',e=>{if(sx===null)return;const dx=e.clientX-sx,dy=e.clientY-sy;sx=null;if(Math.max(Math.abs(dx),Math.abs(dy))<24)return;move(Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up'))});
+board.addEventListener('pointercancel',()=>{sx=null});
+
+if(load()){drawAll();scoreUI();if(!canMove()){over=true;showOv('No more moves','Your score: '+score,[['Try again',newGame]])}}else newGame();
+}
+</script>
+</body>
+</html>
